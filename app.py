@@ -107,7 +107,9 @@ def create_app(path=None, model=None):
         family=request.args.get("family") or next(iter(results))
         if family not in results:
             abort(404)
-        return render_template("evaluation.html",models=results,family=family,result=results[family])
+        operations=REPORT/"operations.json"
+        ops=json.loads(operations.read_text()) if operations.exists() else None
+        return render_template("evaluation.html",models=results,family=family,result=results[family],ops=ops)
     return app
 
 

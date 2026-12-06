@@ -45,6 +45,21 @@ class Acceptance(unittest.TestCase):
         with patch("app.explain",side_effect=RuntimeError("simulated")):
             self.assertIn(b"Explanation unavailable",self.submit().data)
         self.assertIn(b"Original model decision",self.client.get("/tickets/1").data)
+    def test_evaluation_renders_operational_results(self):
+        import json
+        reports=Path(self.tmp.name)
+        metric=dict(n=1,median=.9,p95=.95)
+        benchmark={"models":{"Fixture":{"validation_macro_f1":1,"test":{
+            "macro_f1":1,"accuracy":1,"weighted_f1":1,"confusion":[[1]*8 for _ in LABELS],
+            "per_class":{c:{"precision":1,"recall":1,"f1-score":1,"support":1} for c in LABELS}}}}}
+        (reports/"benchmark.json").write_text(json.dumps(benchmark))
+        (reports/"operations.json").write_text(json.dumps(dict(model="Fixture",rules_passed=8,
+            mapping_agreement=1,sample_size=1,metrics={k:metric for k in ["r2","classification_ms","explanation_ms","total_ms"]})))
+        with patch("app.REPORT",reports):
+            response=self.client.get("/evaluation")
+        self.assertEqual(response.status_code,200)
+        self.assertIn(b"8 of 8 category rules",response.data)
+
     def test_empty_input(self):
         self.assertEqual(self.client.post("/new",data={"title":" ","description":" "}).status_code,400)
     def test_grouping_numeric_templates(self):
