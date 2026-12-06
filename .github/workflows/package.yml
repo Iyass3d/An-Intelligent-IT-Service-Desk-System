@@ -1,12 +1,15 @@
 name: Package verified models
 on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/package.yml']
   workflow_run:
     workflows: ["Reproduce the service desk benchmark"]
     types: [completed]
     branches: [main]
 jobs:
   release:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -14,13 +17,28 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SOURCE_RUN: ${{ github.event.workflow_run.id }}
-      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
-      RELEASE_TAG: benchmark-${{ github.event.workflow_run.run_number }}
     steps:
+      - name: Resolve verified benchmark on main
+        env:
+          EVENT_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          id="$EVENT_RUN"
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$GH_REPO/actions/workflows/benchmark.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          fi
+          gh api "repos/$GH_REPO/actions/runs/$id" > /tmp/benchmark.json
+          python - "$GITHUB_ENV" <<'PY'
+          import json,sys
+          from pathlib import Path
+          run=json.loads(Path("/tmp/benchmark.json").read_text())
+          assert run["conclusion"]=="success" and run["head_branch"]=="main"
+          with open(sys.argv[1],"a") as env:
+              print("SOURCE_RUN="+str(run["id"]),file=env)
+              print("RELEASE_TAG=benchmark-"+str(run["run_number"]),file=env)
+          PY
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           path: source
           persist-credentials: false
       - name: Download the two verified benchmark artifacts
@@ -53,7 +71,7 @@ jobs:
           PY
       - name: Package the source with the trained weights
         run: |
-          git -C source archive --format=zip --output="$GITHUB_WORKSPACE/service-desk-project.zip" "$SOURCE_SHA"
+          git -C source archive --format=zip --output="$GITHUB_WORKSPACE/service-desk-project.zip" "$GITHUB_SHA"
           python - <<'PY'
           from zipfile import ZipFile, ZIP_DEFLATED
           with ZipFile("service-desk-project.zip","a",ZIP_DEFLATED) as output, ZipFile("service-desk-models.zip") as models:
@@ -62,10 +80,15 @@ jobs:
                   if name not in existing:
                       output.writestr(name,models.read(name))
           PY
+      - name: Save the ready-to-run project download
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-desk-project
+          path: service-desk-project.zip
       - name: Publish a versioned model download
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" service-desk-models.zip service-desk-project.zip --clobber
           else
-            gh release create "$RELEASE_TAG" service-desk-models.zip service-desk-project.zip --target "$SOURCE_SHA" --title "Verified service desk models · $RELEASE_TAG" --notes-file results.md
+            gh release create "$RELEASE_TAG" service-desk-models.zip service-desk-project.zip --target "$GITHUB_SHA" --title "Verified service desk models · $RELEASE_TAG" --notes-file results.md
           fi
