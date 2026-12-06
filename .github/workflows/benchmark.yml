@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/benchmark.yml'
+      - 'fetch_data.py'
+      - 'finetune.py'
 permissions:
   contents: read
 jobs:
