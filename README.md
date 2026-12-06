@@ -2,6 +2,18 @@
 
 This graduation-project prototype reads an English support ticket, predicts one of eight categories, routes it to the mapped team, and explains the prediction. Staff can correct the assignment and reopen the ticket to inspect the original decision, reviewer, reason and timestamp.
 
+## Verified benchmark
+
+The GitHub benchmark trained all three candidates on the same training partition and selected model settings on the validation partition. A fresh checkout passed the acceptance tests for ticket submission, corrections, history and explanation failure.
+
+| Model | Test accuracy | Test macro-F1 |
+| --- | ---: | ---: |
+| Linear SVM | 86.43% | 86.21% |
+| Multinomial Naive Bayes | 79.04% | 77.38% |
+| Fine-tuned compact BERT (2 layers, hidden size 128) | 81.00% | 79.04% |
+
+The compact pretrained BERT checkpoint made the full-data benchmark feasible on a CPU runner. The notebook also supports DistilBERT on a GPU. SVM had the highest macro-F1 in this comparison and powers the default dashboard. [Verified training, inference check and model downloads](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/actions/runs/47606768340)
+
 ## Run the application
 
 Use Python 3.11 or 3.12. From a fresh checkout, run the following commands in the repository directory.
@@ -13,7 +25,7 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-Open http://127.0.0.1:5050 and select **New ticket**. On Windows, activate the environment with `.venv\Scripts\activate`. The first launch downloads the public Kaggle archive, verifies the exact CSV checksum, then fits the SVM and Naive Bayes models. Subsequent launches reuse the saved artifacts. If you already have the CSV or Kaggle requires sign-in, supply the file directly.
+Open http://127.0.0.1:5050 and select **New ticket**. On Windows, activate the environment with `.venv\Scripts\activate`. If trained artifacts are present, the first launch loads them immediately. Otherwise it retrieves the public dataset from Kaggle or the pinned mirror, verifies the exact CSV checksum, and fits the SVM and Naive Bayes models. Subsequent launches reuse the saved artifacts. If you already have the CSV or Kaggle requires sign-in, supply the file directly.
 
 ```sh
 python run.py --csv "/path/to/all_tickets_processed_improved_v3.csv"
@@ -32,7 +44,7 @@ python run.py --csv "/path/to/all_tickets_processed_improved_v3.csv"
 | Storage | Python's built-in SQLite driver implementing the logical entities in Table 4.1 |
 | Development | Python, Jupyter / Google Colab, Git and GitHub |
 
-The saved local benchmark measured SVM test macro-F1 of **0.8622** and Naive Bayes test macro-F1 of **0.7732** on 7,175 tickets. The dataset has text and category fields. Team assignments use the editable policy in [desk/config.py](desk/config.py). [Recorded evaluation and limitations](reports/verified-run.md)
+The earlier local benchmark measured SVM test macro-F1 of **0.8622** and Naive Bayes test macro-F1 of **0.7732** on 7,175 tickets. The dataset has text and category fields. Team assignments use the editable policy in [desk/config.py](desk/config.py). [Recorded evaluation and limitations](reports/verified-run.md)
 
 ```sh
 python fetch_data.py
