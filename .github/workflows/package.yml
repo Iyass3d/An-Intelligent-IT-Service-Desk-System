@@ -18,6 +18,11 @@ jobs:
       SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
       RELEASE_TAG: benchmark-${{ github.event.workflow_run.run_number }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: source
+          persist-credentials: false
       - name: Download the two verified benchmark artifacts
         run: |
           gh run download "$SOURCE_RUN" --name classical-models-and-reports --dir classical
@@ -46,10 +51,21 @@ jobs:
                   if path.is_file():
                       archive.write(path,path.relative_to(root))
           PY
+      - name: Package the source with the trained weights
+        run: |
+          git -C source archive --format=zip --output="$GITHUB_WORKSPACE/service-desk-project.zip" "$SOURCE_SHA"
+          python - <<'PY'
+          from zipfile import ZipFile, ZIP_DEFLATED
+          with ZipFile("service-desk-project.zip","a",ZIP_DEFLATED) as output, ZipFile("service-desk-models.zip") as models:
+              existing=set(output.namelist())
+              for name in models.namelist():
+                  if name not in existing:
+                      output.writestr(name,models.read(name))
+          PY
       - name: Publish a versioned model download
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" service-desk-models.zip --clobber
+            gh release upload "$RELEASE_TAG" service-desk-models.zip service-desk-project.zip --clobber
           else
-            gh release create "$RELEASE_TAG" service-desk-models.zip --target "$SOURCE_SHA" --title "Verified service desk models · $RELEASE_TAG" --notes-file results.md
+            gh release create "$RELEASE_TAG" service-desk-models.zip service-desk-project.zip --target "$SOURCE_SHA" --title "Verified service desk models · $RELEASE_TAG" --notes-file results.md
           fi
