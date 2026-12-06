@@ -1,0 +1,9 @@
+Flask==3.1.1
+scikit-learn==1.7.0
+numpy==2.2.1
+scipy==1.15.1
+pandas==2.2.3
+joblib==1.4.2
+matplotlib>=3.8,<4
+seaborn>=0.13,<0.14
+threadpoolctl>=3.5,<4
