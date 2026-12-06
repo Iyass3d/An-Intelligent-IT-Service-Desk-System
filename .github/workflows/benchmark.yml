@@ -1,0 +1,62 @@
+name: Reproduce the service desk benchmark
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - name: Install the classical benchmark environment
+        run: python -m pip install -r requirements.txt
+      - name: Test the ticket workflow
+        run: python -m unittest discover -s tests -v
+      - name: Reproduce the classical benchmark
+        run: |
+          python fetch_data.py
+          python train.py data/all_tickets_processed_improved_v3.csv
+          python evaluate.py data/all_tickets_processed_improved_v3.csv
+      - name: Save classical models and measured reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: classical-models-and-reports
+          path: |
+            artifacts/
+            reports/
+      - name: Install transformer training dependencies
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-bert.txt
+      - name: Fine-tune pretrained compact BERT on all training tickets
+        run: python finetune.py data/all_tickets_processed_improved_v3.csv --checkpoint google/bert_uncased_L-2_H-128_A-2 --batch-size 48 --epochs 3
+      - name: Verify the trained transformer in the dashboard
+        env:
+          DESK_TRANSFORMER: artifacts/bert
+        run: |
+          python - <<'PY'
+          from app import create_app
+          c = create_app().test_client()
+          assert c.get('/evaluation').status_code == 200
+          r = c.post('/new',data={'title':'Disk full','description':'The shared drive has no free storage.','key':'ci-bert'},follow_redirects=True)
+          assert r.status_code == 200 and b'Influential terms' in r.data and b'Explanation unavailable' not in r.data
+          PY
+      - name: Save trained BERT checkpoint and comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact-bert-and-benchmark
+          path: |
+            artifacts/bert/
+            reports/
