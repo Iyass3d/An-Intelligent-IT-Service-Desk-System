@@ -1,1 +1,86 @@
-{% extends "base.html" %}{% block content %}<h1>Model evaluation</h1><section><h2>Held-out test results</h2><div class="scroll"><table><tr><th>Model</th><th>Validation macro-F1</th><th>Test macro-F1</th><th>Accuracy</th><th>Weighted F1</th></tr>{% for name,m in models.items() %}<tr><td><a href="{{url_for('evaluation',family=name)}}">{{name}}</a></td>{% for score in [m.validation_macro_f1,m.test.macro_f1,m.test.accuracy,m.test.weighted_f1] %}<td>{{'%.2f%%'|format(100*score)}}</td>{% endfor %}</tr>{% endfor %}</table></div></section><section><h2>Per-category results · {{family}}</h2><div class="scroll"><table><tr><th>Category</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr>{% for c in labels %}{% set r=result.test.per_class[c] %}<tr><td>{{c}}</td>{% for k in ['precision','recall','f1-score'] %}<td>{{'%.3f'|format(r[k])}}</td>{% endfor %}<td>{{r.support|int}}</td></tr>{% endfor %}</table></div></section><section><h2>Confusion matrix</h2><p>Rows are recorded categories. Columns are predictions.</p><div class="scroll"><table><tr><th>Category</th>{% for c in labels %}<th>{{c}}</th>{% endfor %}</tr>{% for row in result.test.confusion %}<tr><th>{{labels[loop.index0]}}</th>{% for n in row %}<td>{{n}}</td>{% endfor %}</tr>{% endfor %}</table></div></section>{% if ops %}<section><h2>Routing and explanation checks · {{ops.model}}</h2><p>{{ops.rules_passed}} of 8 category rules matched the prototype policy. Test-set agreement with the mapped reference category was {{'%.2f%%'|format(100*ops.mapping_agreement)}}.</p><p>Explanations sampled {{ops.sample_size}} held-out tickets across categories and prediction outcomes.</p><div class="scroll"><table><tr><th>Measure</th><th>Median</th><th>95th percentile</th></tr>{% for k,title in [('r2','Held-out local R²'),('classification_ms','Classification (ms)'),('explanation_ms','Explanation (ms)'),('total_ms','Submission and rendering (ms)')] %}{% set s=ops.metrics[k] %}{% if s.n %}<tr><td>{{title}}</td><td>{{'%.3f'|format(s.median)}}</td><td>{{'%.3f'|format(s.p95)}}</td></tr>{% endif %}{% endfor %}</table></div></section>{% endif %}{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<h1>Model evaluation</h1>
+<section>
+  <h2>Held-out test results</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Model</th><th>Validation macro-F1</th><th>Test macro-F1</th><th>Accuracy</th><th>Weighted F1</th></tr></thead>
+      <tbody>
+      {% for name, model in models.items() %}
+        <tr>
+          <td><a href="{{ url_for('evaluation', family=name) }}">{{ name }}</a></td>
+          {% for score in [model.validation_macro_f1, model.test.macro_f1, model.test.accuracy, model.test.weighted_f1] %}
+            <td>{{ '%.2f%%'|format(100 * score) }}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Per-category results · {{ family }}</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Category</th><th>Precision</th><th>Recall</th><th>F1</th><th>Test tickets</th></tr></thead>
+      <tbody>
+      {% for category in labels %}
+        {% set row = result.test.per_class[category] %}
+        <tr>
+          <td>{{ category }}</td>
+          {% for key in ['precision', 'recall', 'f1-score'] %}
+            <td>{{ '%.3f'|format(row[key]) }}</td>
+          {% endfor %}
+          <td>{{ row.support|int }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Confusion matrix</h2>
+  <p>Rows show the recorded categories. Columns show the model's predictions.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Category</th>{% for category in labels %}<th>{{ category }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in result.test.confusion %}
+        <tr><th>{{ labels[loop.index0] }}</th>{% for count in row %}<td>{{ count }}</td>{% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Routing and explanation checks · {{ family }}</h2>
+  {% if ops %}
+    <p>{{ ops.rules_passed }} of 8 category rules matched the prototype policy.
+      Test-set agreement with the mapped reference category was {{ '%.2f%%'|format(100 * ops.mapping_agreement) }}.</p>
+    <p>The sample includes {{ ops.sample_size }} held-out tickets.
+      {% if ops.get('method') %}Explanation method: {{ ops.method }}.{% else %}This saved run used the original local LIME implementation.{% endif %}</p>
+    {% if ops.get('explanation_failures') is not none %}
+      <p>{{ ops.explanation_failures }} explanation failures · {{ ops.skipped }} samples outside the form limits.</p>
+    {% endif %}
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Measure</th><th>Median</th><th>95th percentile</th></tr></thead>
+        <tbody>
+        {% for key, title in [('r2','Held-out local R²'), ('mae','Mean absolute error in score'), ('classification_ms','Classification (ms)'), ('explanation_ms','Explanation (ms)'), ('total_ms','Submission and rendering (ms)')] %}
+          {% set metric = ops.metrics.get(key) %}
+          {% if metric and metric.n %}
+            <tr><td>{{ title }}</td><td>{{ '%.3f'|format(metric.median) }}</td><td>{{ '%.3f'|format(metric.p95) }}</td></tr>
+          {% endif %}
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No operational measurements have been saved for this model.</p>
+  {% endif %}
+</section>
+{% endblock %}

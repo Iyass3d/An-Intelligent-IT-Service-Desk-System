@@ -1,77 +1,180 @@
-"""Evaluate the routing policy and local explanations on sampled test tickets."""
+"""Measure the model, routing rules and explanations on held-out tickets."""
 import argparse
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from uuid import uuid4
 
-import numpy as np
-import pandas as pd
+import joblib
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 import seaborn as sns
 
 from app import create_app
-from desk.config import LABELS,REPORT,ROUTES,SEED
+from desk.config import ART, LABELS, REPORT, ROUTES, SEED
 from desk.db import connect
-from desk.model import active
+from desk.model import Classic, active
 from finetune import aligned
 from train import metrics
 
+# Expected teams from the prototype policy. Check the live router against them.
+EXPECTED_TEAMS = {
+    "Hardware": "Workplace Hardware",
+    "HR Support": "HR Systems",
+    "Access": "Identity & Access",
+    "Miscellaneous": "Service Desk Triage",
+    "Storage": "Storage Operations",
+    "Purchase": "IT Procurement",
+    "Internal Project": "Project Services",
+    "Administrative rights": "Endpoint Administration",
+}
 
-def run(csv):
-    model=active()
-    df=aligned(csv)
-    test=df[df.split=="test"].copy()
-    predicted=[]
-    texts=test.Document.tolist()
-    for start in range(0,len(texts),64):
-        predicted.extend(LABELS[i] for i in model.scores(texts[start:start+64]).argmax(axis=1))
-    test["pred"]=predicted
-    reference={"Hardware":"Workplace Hardware","HR Support":"HR Systems","Access":"Identity & Access",
-               "Miscellaneous":"Service Desk Triage","Storage":"Storage Operations","Purchase":"IT Procurement",
-               "Internal Project":"Project Services","Administrative rights":"Endpoint Administration"}
-    parts=[]
-    for cat in LABELS:
-        for correct in (True,False):
-            group=test[(test.label==cat)&((test.pred==test.label)==correct)]
-            parts.append(group.sample(min(5,len(group)),random_state=SEED))
-    samples=[]
-    with TemporaryDirectory() as tmp:
-        path=Path(tmp)/"bench.sqlite"
-        client=create_app(path,model).test_client()
-        for r in pd.concat(parts).itertuples():
-            title,_,desc=r.Document.strip().partition(" ")
-            start=perf_counter()
-            # The intake form limits user text. Retain long test texts for classification;
-            # record the UI eligibility separately for the latency sample.
-            if not desc or len(title)>150 or len(desc)>3000:
-                continue
-            resp=client.post("/new",data=dict(key=uuid4().hex,title=title,description=desc),follow_redirects=True)
-            assert resp.status_code==200
-            total=1000*(perf_counter()-start)
-            with connect(path) as db:
-                x=db.execute("SELECT p.ms AS prediction_ms,e.* FROM prediction p JOIN explanation e ON e.prediction_id=p.id ORDER BY p.id DESC LIMIT 1").fetchone()
-            e=json.loads(x["payload"])
-            samples.append(dict(id=r.id,actual=r.label,predicted=r.pred,r2=e["fidelity"],mae=e["mae"],classification_ms=x["prediction_ms"],explanation_ms=x["ms"],total_ms=total))
-    def summary(k):
-        v=[s[k] for s in samples if s[k] is not None]
-        return dict(n=len(v),median=float(np.median(v)),p95=float(np.percentile(v,95)),min=min(v),max=max(v)) if v else {"n":0}
-    out=dict(model=model.name,sample_size=len(samples),rules_passed=sum(ROUTES[c]==t for c,t in reference.items()),
-             mapping_agreement=float((test.label.map(reference)==test.pred.map(ROUTES)).mean()),
-             metrics={k:summary(k) for k in ("r2","mae","classification_ms","explanation_ms","total_ms")},samples=samples)
-    (REPORT/"operations.json").write_text(json.dumps(out,indent=2))
-    fig,ax=plt.subplots(figsize=(10,7))
-    sns.heatmap(metrics(test.label,test.pred)["confusion"],xticklabels=LABELS,yticklabels=LABELS,cmap="BuGn",annot=True,fmt="d",ax=ax)
-    ax.set(xlabel="Predicted category",ylabel="Recorded category",title=f"{model.name} · Held-out test")
-    plt.xticks(rotation=35,ha="right")
-    fig.tight_layout()
-    fig.savefig(REPORT/"confusion.png",dpi=140)
-    plt.close(fig)
 
-if __name__=="__main__":
-    p=argparse.ArgumentParser()
-    p.add_argument("csv",type=Path)
-    run(p.parse_args().csv)
+def summarize(samples, column):
+    values = [row[column] for row in samples if row[column] is not None]
+    if not values:
+        return {"n": 0}
+    return {
+        "n": len(values),
+        "median": float(np.median(values)),
+        "p95": float(np.percentile(values, 95)),
+        "min": min(values),
+        "max": max(values),
+    }
+
+
+def run(csv, family=None):
+    benchmark = json.loads((REPORT / "benchmark.json").read_text())
+    model_file = None
+    if family:
+        record = benchmark["models"][family]
+        model = Classic(joblib.load(ART / record["file"]), family)
+    else:
+        model = active()
+        family = model.name
+        directory = os.environ.get("DESK_TRANSFORMER")
+        project_checkpoint = directory and Path(directory).resolve() == (ART / "bert").resolve()
+        if project_checkpoint and (REPORT / "bert.json").is_file():
+            # The saved comparison uses a longer display name than the loaded network.
+            trained = json.loads((REPORT / "bert.json").read_text())
+            split_id = sha256((REPORT / "splits.csv.gz").read_bytes()).hexdigest()
+            if (
+                trained.get("split_sha256") == split_id
+                and trained["name"].split(" · ", 1)[0] == model.name
+            ):
+                family = trained["name"]
+                model_file = "bert"
+
+    data = aligned(csv)
+    test = data[data["split"] == "test"].copy()
+    predictions = []
+    texts = test["Document"].tolist()
+    for start in range(0, len(texts), 64):
+        scores = model.scores(texts[start : start + 64])
+        predictions.extend(LABELS[i] for i in scores.argmax(axis=1))
+    test["prediction"] = predictions
+    test["correct"] = test["prediction"] == test["label"]
+
+    # Use up to five correct and five wrong predictions from each true category.
+    samples = []
+    skipped = 0
+    with TemporaryDirectory() as directory:
+        database = Path(directory) / "evaluation.sqlite"
+        client = create_app(database, model).test_client()
+        for _, group in test.groupby(["label", "correct"]):
+            chosen = group.sample(n=min(5, len(group)), random_state=SEED)
+            for ticket in chosen.itertuples():
+                title, _, description = ticket.Document.strip().partition(" ")
+                if not description or len(title) > 150 or len(description) > 3000:
+                    skipped += 1
+                    continue
+                key = uuid4().hex
+                start = perf_counter()
+                response = client.post(
+                    "/new",
+                    data={
+                        "key": key,
+                        "title": title,
+                        "description": description,
+                    },
+                    follow_redirects=True,
+                )
+                total_ms = 1000 * (perf_counter() - start)
+                if response.status_code != 200:
+                    raise RuntimeError(f"Ticket {ticket.id} returned HTTP {response.status_code}")
+                with connect(database) as db:
+                    saved = db.execute(
+                        """
+                        SELECT p.category, p.ms AS prediction_ms, e.payload, e.ms, e.error
+                        FROM ticket t JOIN prediction p ON p.id = t.primary_prediction
+                        JOIN explanation e ON e.prediction_id = p.id WHERE t.request_key = ?
+                    """,
+                        (key,),
+                    ).fetchone()
+                explanation = json.loads(saved["payload"]) if saved["payload"] else {}
+                samples.append(
+                    {
+                        "id": ticket.id,
+                        "actual": ticket.label,
+                        "predicted": saved["category"],
+                        "r2": explanation.get("fidelity"),
+                        "mae": explanation.get("mae"),
+                        "classification_ms": saved["prediction_ms"],
+                        "explanation_ms": saved["ms"],
+                        "total_ms": total_ms,
+                        "explanation_error": saved["error"],
+                    }
+                )
+
+    # Compare the expected team for the recorded label to the automatically assigned team.
+    assigned = test["prediction"].map(ROUTES)
+    expected = test["label"].map(EXPECTED_TEAMS)
+    report = {
+        "model": family,
+        "method": "LIME text explainer",
+        "split_sha256": sha256((REPORT / "splits.csv.gz").read_bytes()).hexdigest(),
+        "sample_size": len(samples),
+        "skipped": skipped,
+        "rules_passed": sum(ROUTES[c] == team for c, team in EXPECTED_TEAMS.items()),
+        "mapping_agreement": float((assigned == expected).mean()),
+        "explanation_failures": sum(row["explanation_error"] is not None for row in samples),
+        "metrics": {},
+        "samples": samples,
+    }
+    for key in ["r2", "mae", "classification_ms", "explanation_ms", "total_ms"]:
+        report["metrics"][key] = summarize(samples, key)
+    payload = json.dumps(report, indent=2)
+    # Retain the historical filename for scripts which read the most recent run.
+    (REPORT / "operations.json").write_text(payload)
+    if family in benchmark["models"]:
+        model_file = Path(benchmark["models"][family]["file"]).stem
+    if model_file:
+        (REPORT / f"operations-{model_file}.json").write_text(payload)
+
+    figure, axes = plt.subplots(figsize=(10, 7))
+    matrix = metrics(test["label"], test["prediction"])["confusion"]
+    sns.heatmap(
+        matrix, xticklabels=LABELS, yticklabels=LABELS, cmap="BuGn", annot=True, fmt="d", ax=axes
+    )
+    axes.set(
+        xlabel="Predicted category", ylabel="Recorded category", title=f"{family} · Held-out test"
+    )
+    plt.xticks(rotation=35, ha="right")
+    figure.tight_layout()
+    figure.savefig(REPORT / "confusion.png", dpi=140)
+    plt.close(figure)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("csv", type=Path)
+    parser.add_argument("--model", choices=["Linear SVM", "Naive Bayes"])
+    arguments = parser.parse_args()
+    run(arguments.csv, arguments.model)

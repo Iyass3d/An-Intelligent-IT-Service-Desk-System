@@ -30,7 +30,8 @@ jobs:
         run: |
           python fetch_data.py
           python train.py data/all_tickets_processed_improved_v3.csv
-          python evaluate.py data/all_tickets_processed_improved_v3.csv
+          python evaluate.py data/all_tickets_processed_improved_v3.csv --model "Naive Bayes"
+          python evaluate.py data/all_tickets_processed_improved_v3.csv --model "Linear SVM"
       - name: Save classical models and measured reports
         uses: actions/upload-artifact@v4
         with:
@@ -55,6 +56,22 @@ jobs:
           r = c.post('/new',data={'title':'Disk full','description':'The shared drive has no free storage.','key':'ci-bert'},follow_redirects=True)
           assert r.status_code == 200 and b'Influential terms' in r.data and b'Explanation unavailable' not in r.data
           PY
+      - name: Measure transformer routing and explanation quality
+        env:
+          DESK_TRANSFORMER: artifacts/bert
+        run: python evaluate.py data/all_tickets_processed_improved_v3.csv
+      - name: Run the student notebook with the trained models
+        run: |
+          python - <<'PYTHON'
+          import json
+          from pathlib import Path
+          notebook = json.loads(Path("notebooks/student_walkthrough.ipynb").read_text())
+          variables = {}
+          for cell in notebook["cells"]:
+              if cell["cell_type"] == "code":
+                  exec("".join(cell["source"]), variables)
+          assert len(variables["rows"]) == 3
+          PYTHON
       - name: Save trained BERT checkpoint and comparison
         uses: actions/upload-artifact@v4
         with:
@@ -62,3 +79,12 @@ jobs:
           path: |
             artifacts/bert/
             reports/
+      - name: Assemble a runnable copy with models and reports
+        run: |
+          mkdir "$RUNNER_TEMP/student-project"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/student-project"
+          cp -R artifacts reports "$RUNNER_TEMP/student-project/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: student-service-desk
+          path: ${{ runner.temp }}/student-project/

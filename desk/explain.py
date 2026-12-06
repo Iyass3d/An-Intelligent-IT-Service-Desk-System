@@ -1,34 +1,58 @@
-"""LIME text perturbations, cosine kernel and locally weighted ridge surrogate."""
-import re
+"""Explain the predicted category with LIME, then check it on fresh examples."""
 import numpy as np
-from sklearn.linear_model import Ridge
+from lime.lime_text import LimeTextExplainer
 from sklearn.metrics import r2_score
 
+from .config import LABELS, SEED
 
-def explain(model,text,label,seed=42,n=180):
-    parts=re.split(r"(\w+)",text)
-    words=list(dict.fromkeys(s.lower() for s in parts[1::2]))
-    if not words:
-        raise ValueError("Input contains no words")
-    lookup={w:i for i,w in enumerate(words)}
-    ids=[lookup[w.lower()] for w in parts[1::2]]
-    rng=np.random.default_rng(seed)
-    def sample(size):
-        mask=np.ones((size,len(words)))
-        for row in mask:
-            row[rng.choice(len(words),rng.integers(1,len(words)+1),replace=False)]=0
-        mask[0]=1
-        batch=[]
-        for row in mask:
-            kept=parts.copy()
-            kept[1::2]=[w if row[i] else "" for w,i in zip(parts[1::2],ids)]
-            batch.append("".join(kept))
-        weight=np.exp(-.5*((1-np.sqrt(mask.mean(axis=1)))/.25)**2)
-        return mask,model.scores(batch)[:,label],weight
-    x,y,w=sample(n)
-    surrogate=Ridge(alpha=.15).fit(x,y,sample_weight=w)
-    x,y,w=sample(max(60,n//3))
-    fitted=surrogate.predict(x)
-    return dict(terms=[dict(word=words[i],weight=float(surrogate.coef_[i])) for i in np.argsort(-abs(surrogate.coef_))[:8]],
-                fidelity=float(r2_score(y,fitted,sample_weight=w)) if np.ptp(y)>1e-10 else None,
-                mae=float(np.average(abs(fitted-y),weights=w)))
+
+def explanation_scores(model, texts):
+    scores = model.scores(texts)
+    if model.margin:
+        # LIME expects one non-negative score per class, adding up to one.
+        # Softmax keeps the SVM ranking. These are not calibrated probabilities.
+        scores = np.exp(scores - scores.max(axis=1, keepdims=True))
+        scores = scores / scores.sum(axis=1, keepdims=True)
+    return scores
+
+
+def check_fidelity(result, label_index, predict, seed, sample_count=60):
+    """Compare LIME with the classifier on a fresh set of word removals."""
+    words = result.domain_mapper.indexed_string
+    weights = dict(result.as_map()[label_index])
+    rng = np.random.default_rng(seed)
+    texts = []
+    estimates = []
+
+    for _ in range(sample_count):
+        count = rng.integers(0, words.num_words() + 1)
+        removed = rng.choice(words.num_words(), size=count, replace=False)
+        texts.append(words.inverse_removing(removed))
+        estimate = result.intercept[label_index]
+        for word_id, weight in weights.items():
+            if word_id not in removed:
+                estimate += weight
+        estimates.append(estimate)
+
+    actual = predict(texts)[:, label_index]
+    fidelity = None
+    if np.ptp(actual) > 1e-10:
+        fidelity = float(r2_score(actual, estimates))
+    mean_error = float(np.mean(np.abs(actual - estimates)))
+    return fidelity, mean_error
+
+
+def explain(model, text, label, seed=SEED, n=180):
+    def predict(texts):
+        return explanation_scores(model, texts)
+
+    explainer = LimeTextExplainer(class_names=LABELS, random_state=seed)
+    result = explainer.explain_instance(
+        text, predict, labels=[label], num_features=8, num_samples=n
+    )
+    fidelity, error = check_fidelity(result, label, predict, seed + 1)
+    terms = [
+        {"word": word, "weight": float(weight)} for word, weight in result.as_list(label=label)
+    ]
+    scale = "normalized SVM score" if model.margin else "model probability"
+    return {"terms": terms, "fidelity": fidelity, "mae": error, "scoring": scale}

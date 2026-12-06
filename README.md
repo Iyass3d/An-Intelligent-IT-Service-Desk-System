@@ -2,9 +2,31 @@
 
 This graduation-project prototype reads an English support ticket, predicts one of eight categories, routes it to the mapped team, and explains the prediction. Staff can correct the assignment and reopen the ticket to inspect the original decision, reviewer, reason and timestamp.
 
-**Download the ready-to-run project.** The ZIP contains the application, three trained models, the split manifest, measured reports and tests. Extract it, install the dependencies below and run `python run.py`. [Download the project ZIP](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/releases/download/benchmark-2/service-desk-project.zip)
+## تشغيل نسخة الفريق
 
-## Verified benchmark
+1. نزّل حزمة **student-service-desk** من آخر تشغيل ناجح لهذا الفرع في GitHub Actions. فكّ الضغط وافتح المجلد الذي يحتوي على `run.py` في VS Code. الحزمة تجمع الكود ودفتر الشرح والنماذج المدرّبة ونتائج الاختبار. [تشغيلات الفرع](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/actions/workflows/benchmark.yml?query=branch%3Astudent-friendly-service-desk)
+2. افتح Terminal داخل المجلد وشغّل الأوامر أدناه على الماك باستخدام Python 3.11 أو 3.12.
+3. افتح الرابط المحلي، واختر **New ticket** وأرسل بلاغًا بالإنجليزية. جرّب العنوان `Shared drive is full` والوصف `Please increase the storage quota for our department folder.`
+4. افتح دفتر [من التذكرة إلى فريق الدعم](notebooks/student_walkthrough.ipynb) في Jupyter أو VS Code واختر نواة Python من بيئة المشروع. غيّر نص التذكرة وشغّل الخلايا بالترتيب لترى أثر التغيير على الفئة والتوجيه والتفسير.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py
+```
+
+العنوان المحلي هو `http://127.0.0.1:5050`. يحتاج تنزيل حزمة Actions إلى تسجيل الدخول في GitHub. ويمكنك أيضًا تنزيل كود الفرع وفك [حزمة النماذج السابقة](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/releases/download/benchmark-2/service-desk-models.zip) داخل مجلد `run.py`. سجّلت تلك الحزمة قياسات التفسير بالطريقة المستخدمة في الإصدار السابق.
+
+| إذا تبي تعرف | افتح |
+| --- | --- |
+| كيف يتعلم النموذج من النص؟ | `train.py` لتدريب TF–IDF مع SVM وNaive Bayes |
+| كيف يختار النظام فريق الدعم؟ | `desk/config.py` لجدول الفئة والفريق |
+| كيف يفسّر الكلمات المؤثرة؟ | `desk/explain.py` لاستدعاء LIME وقياس دقة التفسير محليًا |
+| كيف يسجل الموظف تصحيحه؟ | صفحة **Review assignment** في تفاصيل التذكرة، ثم **Decision history** |
+| كيف ندرّب BERT ونختار أفضل دورة تدريب؟ | `finetune.py` |
+
+## Previously verified benchmark
 
 The GitHub benchmark trained all three candidates on the same training partition and selected model settings on the validation partition. A fresh checkout passed the acceptance tests for ticket submission, corrections, history and explanation failure.
 
@@ -18,14 +40,7 @@ The compact pretrained BERT checkpoint made the full-data benchmark feasible on 
 
 ## Run the application
 
-Use Python 3.11 or 3.12. From a fresh checkout, run the following commands in the repository directory.
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python run.py
-```
+Use Python 3.11 or 3.12. From a fresh checkout, run the setup commands in the Arabic quick start above.
 
 Open http://127.0.0.1:5050 and select **New ticket**. On Windows, activate the environment with `.venv\Scripts\activate`. If trained artifacts are present, the first launch loads them immediately. Otherwise it retrieves the public dataset from Kaggle or the pinned mirror, verifies the exact CSV checksum, and fits the SVM and Naive Bayes models. Subsequent launches reuse the saved artifacts. If you already have the CSV or Kaggle requires sign-in, supply the file directly.
 
@@ -41,7 +56,7 @@ python run.py --csv "/path/to/all_tickets_processed_improved_v3.csv"
 | Data preparation | pandas and NumPy, normalized duplicate detection, group-aware stratification |
 | Classical models | scikit-learn TF–IDF with Linear SVM and Multinomial Naive Bayes |
 | Transformer | Fine-tuning and inference using PyTorch and Hugging Face Transformers |
-| Explanation | Local implementation of LIME text perturbations and a weighted ridge surrogate, with held-out local fidelity |
+| Explanation | LIME text explainer from the lime package, evaluated on a separate set of word removals |
 | Evaluation | scikit-learn metrics, Matplotlib and Seaborn |
 | Storage | Python's built-in SQLite driver implementing the logical entities in Table 4.1 |
 | Development | Python, Jupyter / Google Colab, Git and GitHub |
@@ -51,7 +66,8 @@ The earlier local benchmark measured SVM test macro-F1 of **0.8622** and Naive B
 ```sh
 python fetch_data.py
 python train.py data/all_tickets_processed_improved_v3.csv
-python evaluate.py data/all_tickets_processed_improved_v3.csv
+python evaluate.py data/all_tickets_processed_improved_v3.csv --model "Linear SVM"
+python evaluate.py data/all_tickets_processed_improved_v3.csv --model "Naive Bayes"
 python -m unittest discover -s tests -v
 ```
 
@@ -59,15 +75,16 @@ The training pipeline removes empty and conflicting duplicate records. It groups
 
 ## Fine-tune DistilBERT
 
-Use a GPU runtime for the full checkpoint. The notebook clones the project, verifies the source data, reproduces the baseline split, trains the transformer, compares the measured results, and exports the model and reports. [Open in Google Colab](https://colab.research.google.com/github/Iyass3d/An-Intelligent-IT-Service-Desk-System/blob/main/notebooks/benchmark.ipynb)
+Use a GPU runtime for the full checkpoint. The notebook clones the project, verifies the source data, reproduces the baseline split, trains the transformer, compares the measured results, and exports the model and reports. [Open in Google Colab](https://colab.research.google.com/github/Iyass3d/An-Intelligent-IT-Service-Desk-System/blob/student-friendly-service-desk/notebooks/benchmark.ipynb)
 
 ```sh
 python -m pip install -r requirements-bert.txt
 python finetune.py data/all_tickets_processed_improved_v3.csv
+DESK_TRANSFORMER=artifacts/bert python evaluate.py data/all_tickets_processed_improved_v3.csv
 DESK_TRANSFORMER=artifacts/bert python app.py
 ```
 
-Fine-tuning selects the checkpoint with the best validation macro-F1 and evaluates it on the untouched test split. The evaluation page picks up `reports/bert.json` after a completed run. `DESK_TRANSFORMER` selects the trained transformer for live inference. SVM margins are displayed as margins. The transformer supplies softmax scores.
+Fine-tuning selects the checkpoint with the best validation macro-F1 and evaluates it on the untouched test split. The evaluation page picks up `reports/bert.json` after a completed run. `DESK_TRANSFORMER` selects the trained transformer for live inference. The ticket shows the raw SVM margin. LIME uses normalized SVM scores that preserve the order of categories. Run `evaluate.py` for each model to measure the new explainer. Historical reports identify the earlier implementation. The transformer supplies softmax scores.
 
 ## Demonstrate a review
 
