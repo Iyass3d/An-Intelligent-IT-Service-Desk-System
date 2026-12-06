@@ -2,6 +2,8 @@
 
 This graduation-project prototype reads an English support ticket, predicts one of eight categories, routes it to the mapped team, and explains the prediction. Staff can correct the assignment and reopen the ticket to inspect the original decision, reviewer, reason and timestamp.
 
+**Download the ready-to-run project.** The ZIP contains the application, three trained models, the split manifest, measured reports and tests. Extract it, install the dependencies below and run `python run.py`. [Download the project ZIP](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/releases/download/benchmark-2/service-desk-project.zip)
+
 ## Verified benchmark
 
 The GitHub benchmark trained all three candidates on the same training partition and selected model settings on the validation partition. A fresh checkout passed the acceptance tests for ticket submission, corrections, history and explanation failure.
