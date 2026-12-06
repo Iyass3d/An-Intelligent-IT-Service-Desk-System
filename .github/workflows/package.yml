@@ -1,0 +1,55 @@
+name: Package verified models
+on:
+  workflow_run:
+    workflows: ["Reproduce the service desk benchmark"]
+    types: [completed]
+    branches: [main]
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_TAG: benchmark-${{ github.event.workflow_run.run_number }}
+    steps:
+      - name: Download the two verified benchmark artifacts
+        run: |
+          gh run download "$SOURCE_RUN" --name classical-models-and-reports --dir classical
+          gh run download "$SOURCE_RUN" --name compact-bert-and-benchmark --dir transformer
+      - name: Assemble trained models and evidence
+        run: |
+          python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root=Path("bundle")
+          shutil.copytree("classical/artifacts",root/"artifacts")
+          shutil.copytree("transformer/artifacts/bert",root/"artifacts/bert")
+          shutil.copytree("transformer/reports",root/"reports")
+          scores=json.loads((root/"reports/benchmark.json").read_text())["models"]
+          b=json.loads((root/"reports/bert.json").read_text())
+          scores[b["name"]]=b["result"]
+          lines=["Trained classifiers and measured results for the eight-category project dataset.","","| Model | Test accuracy | Test macro-F1 |","| --- | ---: | ---: |"]
+          for name,record in scores.items():
+              lines.append("| {} | {:.2%} | {:.2%} |".format(name,record["test"]["accuracy"],record["test"]["macro_f1"]))
+          lines.extend(["","Extract the ZIP into the repository root. Install requirements.txt and run python run.py for the classical dashboard. For BERT, install requirements-bert.txt and run DESK_TRANSFORMER=artifacts/bert python app.py."])
+          print("\n".join(lines))
+          Path("results.md").write_text("\n".join(lines)+"\n")
+          with ZipFile("service-desk-models.zip","w",ZIP_DEFLATED) as archive:
+              for path in sorted(root.rglob("*")):
+                  if path.is_file():
+                      archive.write(path,path.relative_to(root))
+          PY
+      - name: Publish a versioned model download
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" service-desk-models.zip --clobber
+          else
+            gh release create "$RELEASE_TAG" service-desk-models.zip --target "$SOURCE_SHA" --title "Verified service desk models · $RELEASE_TAG" --notes-file results.md
+          fi
