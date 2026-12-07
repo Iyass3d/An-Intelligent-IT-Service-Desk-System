@@ -2,7 +2,13 @@
 
 This graduation-project prototype reads an English support ticket, predicts one of eight categories, routes it to the mapped team, and explains the prediction. Staff can correct the assignment and reopen the ticket to inspect the original decision, reviewer, reason and timestamp.
 
-## تشغيل نسخة الفريق
+## تشغيل المشروع في Google Colab
+
+[افتح دفتر المشروع في Google Colab](https://colab.research.google.com/github/Iyass3d/An-Intelligent-IT-Service-Desk-System/blob/student-friendly-service-desk/IT_Service_Desk.ipynb) ثم اختر **Runtime → Run all**. يحتوي الدفتر على التدريب والتقييم وإنشاء تذكرة وتفسيرها وتصحيحها داخل الجلسة. يعمل على CPU. تقدر تختار GPU وتفعّل `RETRAIN_BERT` لتكرار تدريب BERT. للتعديل على نسختك الخاصة اختر **File → Save a copy in Drive**.
+
+لتشغيله في Jupyter نزّل [IT_Service_Desk.ipynb](https://raw.githubusercontent.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/student-friendly-service-desk/IT_Service_Desk.ipynb) وافتحه باستخدام نواة Python 3.11 أو 3.12. تحتاج إلى الإنترنت لتجهيز البيانات والنموذج عند أول تشغيل.
+
+## تشغيل واجهة الويب على جهازك
 
 1. نزّل حزمة **student-service-desk** من آخر تشغيل ناجح لهذا الفرع في GitHub Actions. فكّ الضغط وافتح المجلد الذي يحتوي على `run.py` في VS Code. الحزمة تجمع الكود ودفتر الشرح والنماذج المدرّبة ونتائج الاختبار. [تشغيلات الفرع](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/actions/workflows/benchmark.yml?query=branch%3Astudent-friendly-service-desk)
 2. افتح Terminal داخل المجلد وشغّل الأوامر أدناه على الماك باستخدام Python 3.11 أو 3.12.
