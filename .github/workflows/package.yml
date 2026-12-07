@@ -67,7 +67,8 @@ jobs:
           lines=["Trained classifiers and measured results for the eight-category project dataset.","","| Model | Test accuracy | Test macro-F1 |","| --- | ---: | ---: |"]
           for name,record in scores.items():
               lines.append("| {} | {:.2%} | {:.2%} |".format(name,record["test"]["accuracy"],record["test"]["macro_f1"]))
-          lines.extend(["","Extract the ZIP into the repository root. Install requirements.txt and run python run.py for the classical dashboard. For BERT, install requirements-bert.txt and run DESK_TRANSFORMER=artifacts/bert python app.py."])
+          bert_requirements = "desk/requirements-bert.txt" if Path("source/desk/requirements-bert.txt").is_file() else "requirements-bert.txt"
+          lines.extend(["", f"Extract the ZIP into the repository root. Install requirements.txt and run python run.py. For BERT, install {bert_requirements} and start DESK_TRANSFORMER=artifacts/bert python run.py."])
           print("\n".join(lines))
           Path("results.md").write_text("\n".join(lines)+"\n")
           with ZipFile("service-desk-models.zip","w",ZIP_DEFLATED) as archive:

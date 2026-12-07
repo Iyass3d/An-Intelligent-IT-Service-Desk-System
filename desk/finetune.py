@@ -12,7 +12,7 @@ from sklearn.metrics import f1_score
 
 from desk.config import ART, LABELS, REPORT, SEED
 from desk.data import normalized
-from train import metrics
+from desk.train import metrics
 
 
 def aligned(path):

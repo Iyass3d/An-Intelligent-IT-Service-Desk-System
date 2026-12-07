@@ -4,8 +4,13 @@ on:
   push:
     paths:
       - '.github/workflows/benchmark.yml'
-      - 'fetch_data.py'
-      - 'finetune.py'
+      - 'desk/*.py'
+      - 'desk/templates/**'
+      - 'desk/static/**'
+      - 'run.py'
+      - 'requirements.txt'
+      - 'desk/requirements-bert.txt'
+      - 'notebooks/*.ipynb'
 permissions:
   contents: read
 jobs:
@@ -25,13 +30,13 @@ jobs:
       - name: Install the classical benchmark environment
         run: python -m pip install -r requirements.txt
       - name: Test the ticket workflow
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest desk.test_service_desk -v
       - name: Reproduce the classical benchmark
         run: |
-          python fetch_data.py
-          python train.py data/all_tickets_processed_improved_v3.csv
-          python evaluate.py data/all_tickets_processed_improved_v3.csv --model "Naive Bayes"
-          python evaluate.py data/all_tickets_processed_improved_v3.csv --model "Linear SVM"
+          python -m desk.fetch_data
+          python -m desk.train data/all_tickets_processed_improved_v3.csv
+          python -m desk.evaluate data/all_tickets_processed_improved_v3.csv --model "Naive Bayes"
+          python -m desk.evaluate data/all_tickets_processed_improved_v3.csv --model "Linear SVM"
       - name: Save classical models and measured reports
         uses: actions/upload-artifact@v4
         with:
@@ -42,15 +47,15 @@ jobs:
       - name: Install transformer training dependencies
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r requirements-bert.txt
+          python -m pip install -r desk/requirements-bert.txt
       - name: Fine-tune pretrained compact BERT on all training tickets
-        run: python finetune.py data/all_tickets_processed_improved_v3.csv --checkpoint google/bert_uncased_L-2_H-128_A-2 --batch-size 48 --epochs 3
+        run: python -m desk.finetune data/all_tickets_processed_improved_v3.csv --checkpoint google/bert_uncased_L-2_H-128_A-2 --batch-size 48 --epochs 3
       - name: Verify the trained transformer in the dashboard
         env:
           DESK_TRANSFORMER: artifacts/bert
         run: |
           python - <<'PY'
-          from app import create_app
+          from desk.app import create_app
           c = create_app().test_client()
           assert c.get('/evaluation').status_code == 200
           r = c.post('/new',data={'title':'Disk full','description':'The shared drive has no free storage.','key':'ci-bert'},follow_redirects=True)
@@ -59,7 +64,7 @@ jobs:
       - name: Measure transformer routing and explanation quality
         env:
           DESK_TRANSFORMER: artifacts/bert
-        run: python evaluate.py data/all_tickets_processed_improved_v3.csv
+        run: python -m desk.evaluate data/all_tickets_processed_improved_v3.csv
       - name: Run the student notebook with the trained models
         run: |
           python - <<'PYTHON'

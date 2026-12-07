@@ -2,10 +2,10 @@
 import argparse
 from pathlib import Path
 from desk.config import ART,REPORT
-from fetch_data import fetch,DIGEST
+from desk.fetch_data import fetch,DIGEST
 from hashlib import sha256
-from train import train
-from app import create_app
+from desk.train import train
+from desk.app import create_app
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser()

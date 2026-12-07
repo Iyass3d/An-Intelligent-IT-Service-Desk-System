@@ -17,12 +17,12 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from app import create_app
+from desk.app import create_app
 from desk.config import ART, LABELS, REPORT, ROUTES, SEED
 from desk.db import connect
 from desk.model import Classic, active
-from finetune import aligned
-from train import metrics
+from desk.finetune import aligned
+from desk.train import metrics
 
 # Expected teams from the prototype policy. Check the live router against them.
 EXPECTED_TEAMS = {
