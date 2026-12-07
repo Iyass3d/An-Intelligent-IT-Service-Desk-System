@@ -43,6 +43,10 @@ jobs:
               cell.source = cell.source.replace("RETRAIN_BERT = False", "RETRAIN_BERT = True")
           book.cells.append(nb.v4.new_code_cell(dedent('''
           assert len(test) == 7175 and len(scores_table) == 3
+          assert class_counts.sum() == len(train) and class_counts.index.size == 8
+          assert word_counts.index.equals(train.index) and word_counts.min() > 0
+          assert explanation.as_list(label=index) and category in routes
+          assert clean[["Document", "Topic_group"]].notna().all().all()
           assert len(check_table) >= 8 and check_table["LIME R²"].notna().any()
           original = db.execute("SELECT category, words, explanation_error FROM tickets WHERE id=?", (number,)).fetchone()
           assert json.loads(original[1]) and original[2] is None
