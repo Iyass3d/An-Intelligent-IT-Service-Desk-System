@@ -9,7 +9,15 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-على Windows استخدم `.venv\Scripts\activate`. افتح `http://127.0.0.1:5050` واضغط **New ticket**. تشرح صفحة تفاصيل التذكرة اختيار الفئة والتوجيه، وتتيح تغيير التعيين وتسجيل المراجع والسبب. يُحفظ السجل في `runtime/tickets.sqlite`.
+على Windows استخدم `.venv\Scripts\activate`. افتح `http://127.0.0.1:5050` واضغط **New ticket**. تشرح صفحة تفاصيل التذكرة اختيار الفئة والتوجيه، وتتيح تغيير التعيين وتسجيل المراجع والسبب. يُحفظ السجل في `runtime/tickets.sqlite` افتراضيًا.
+
+## متابعة التذاكر على الماك في DB Browser for SQLite
+
+1. شغّل الداشبورد محليًا بالأوامر أعلاه. انسخ مسار الملف الذي يطبعه Terminal بجانب `SQLite database`.
+2. افتح هذا الملف في DB Browser من **File → Open Database Read Only**. في نافذة اختيار الملف على الماك اضغط **⌘⇧G** والصق المسار. في **Browse Data** اختر جدول `ticket`.
+3. أرسل بلاغًا من **New ticket**. بعد ظهور رقم التذكرة اضغط **Refresh** في **Browse Data** لعرض الصف الجديد. إذا كانت نسختك تعرض **When readonly, refresh on changed file** ضمن **Preferences → Database**، فعّل الخيار ثم أعد فتح الملف للقراءة فقط ليُحدَّث العرض تلقائيًا. [توثيق خيار التحديث](https://github.com/sqlitebrowser/sqlitebrowser/issues/1767)
+
+يحفظ جدول `ticket` البلاغ وتعيينه الحالي، و`prediction` التصنيف الأصلي، و`explanation` تفسير LIME، و`override` سجل التصحيحات. تذاكر دفتر Colab تُحفظ في ملف مستقل داخل جلسة الدفتر.
 
 | الملف داخل هذا المجلد | وظيفته |
 | --- | --- |

@@ -19,6 +19,7 @@ def create_app(path=None, model=None):
     path = Path(path or os.environ.get("DESK_DB", ROOT / "runtime" / "tickets.sqlite"))
     path.parent.mkdir(exist_ok=True, parents=True)
     initialize(path)
+    app.config["DATABASE"] = path.resolve()
     model = model or active()
     threadpool_limits(limits=2)
     app.jinja_env.globals.update(labels=LABELS, routes=ROUTES, model_name=model.name)

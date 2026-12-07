@@ -17,4 +17,6 @@ if __name__=="__main__":
         if sha256(path.read_bytes()).hexdigest()!=DIGEST:
             raise SystemExit("Select the original project CSV or run train.py to benchmark a different version.")
         train(path)
-    create_app().run(host="127.0.0.1",port=args.port)
+    app = create_app()
+    print(f"SQLite database: {app.config['DATABASE']}", flush=True)
+    app.run(host="127.0.0.1", port=args.port)

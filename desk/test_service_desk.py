@@ -1,5 +1,6 @@
 """Tests for ticket submission, corrections, explanations and evaluation."""
 import json
+import sqlite3
 import tempfile
 import unittest
 from hashlib import sha256
@@ -48,6 +49,17 @@ class Acceptance(unittest.TestCase):
         reopened=create_app(self.path,FixedModel()).test_client()
         for word in [b"Reviewer",b"Requires installation privileges",b"Identity &amp; Access",b"Endpoint Administration"]:
             self.assertIn(word,reopened.get("/tickets/1").data)
+    def test_open_reader_sees_new_dashboard_ticket(self):
+        # DB Browser can keep this read-only connection open while Flask handles the form.
+        self.assertEqual(self.client.application.config["DATABASE"], self.path.resolve())
+        reader = sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)
+        self.addCleanup(reader.close)
+        self.assertEqual(reader.execute("SELECT count(*) FROM ticket").fetchone()[0], 0)
+        response = self.client.post("/new", data=self.ticket)
+        self.assertEqual(response.status_code, 303)
+        row = reader.execute("SELECT title, description FROM ticket").fetchone()
+        self.assertEqual(row, (self.ticket["title"], self.ticket["description"]))
+
     def test_failed_explainer(self):
         with patch("desk.app.explain",side_effect=RuntimeError("simulated")):
             self.assertIn(b"Explanation unavailable",self.submit().data)
