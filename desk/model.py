@@ -88,7 +88,10 @@ def active():
     # A packaged or locally trained copy can run offline.
     local = ART / "bert"
     config = local / "config.json"
-    if config.is_file() and (REPORT / "bert.json").is_file():
+    required = [config, local / "model.safetensors", local / "tokenizer.json",
+                REPORT / "bert.json", REPORT / "benchmark.json",
+                REPORT / "dataset.json", REPORT / "splits.csv.gz"]
+    if all(path.is_file() for path in required):
         if json.loads(config.read_text()).get("model_type") == "bert":
             return Bert(local)
     bundle = released_model()
