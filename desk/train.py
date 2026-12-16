@@ -83,7 +83,7 @@ def train(path):
             "training_seconds": perf_counter() - start,
         }
 
-    # Choose the dashboard default before opening the test set.
+    # Choose the best classical baseline before opening the test set.
     selected = max(results, key=lambda name: results[name]["validation_macro_f1"])
     for result in results.values():
         pipeline = joblib.load(ART / result["file"])
@@ -98,7 +98,7 @@ def train(path):
         "seed": SEED,
     }
     (REPORT / "benchmark.json").write_text(json.dumps(benchmark, indent=2))
-    print("Selected", selected, "by validation macro-F1")
+    print("Best classical baseline:", selected, "by validation macro-F1")
 
 
 if __name__ == "__main__":

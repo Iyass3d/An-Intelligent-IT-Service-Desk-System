@@ -1,22 +1,24 @@
-"""Start the local project. Build missing classical artifacts from the verified CSV."""
+"""Launch the local BERT service desk."""
 import argparse
 from pathlib import Path
-from desk.config import ART,REPORT
-from desk.fetch_data import fetch,DIGEST
-from hashlib import sha256
-from desk.train import train
+
 from desk.app import create_app
 
-if __name__=="__main__":
-    cli=argparse.ArgumentParser()
-    cli.add_argument("--csv",type=Path,help="Original project CSV for initial training")
-    cli.add_argument("--port",type=int,default=5050)
-    args=cli.parse_args()
-    if not all(p.is_file() for p in (ART/"svm.joblib",ART/"nb.joblib",REPORT/"benchmark.json",REPORT/"dataset.json",REPORT/"splits.csv.gz")):
-        path=args.csv or fetch()
-        if sha256(path.read_bytes()).hexdigest()!=DIGEST:
-            raise SystemExit("Select the original project CSV or run train.py to benchmark a different version.")
-        train(path)
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--port", type=int, default=5050)
+    cli.add_argument("--csv", type=Path, help="Also train the comparison baselines on the project CSV")
+    args = cli.parse_args()
+    if args.csv:
+        from hashlib import sha256
+        from desk.fetch_data import DIGEST
+        from desk.train import train
+        if sha256(args.csv.read_bytes()).hexdigest() != DIGEST:
+            cli.error("--csv expects the original project CSV for the comparison baselines.")
+        train(args.csv)
+
     app = create_app()
     print(f"SQLite database: {app.config['DATABASE']}", flush=True)
+    print(f"Ticket classifier: {app.jinja_env.globals['model_name']}", flush=True)
     app.run(host="127.0.0.1", port=args.port)

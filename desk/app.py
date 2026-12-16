@@ -159,30 +159,34 @@ def create_app(path=None, model=None):
 
     @app.get("/evaluation")
     def evaluation():
-        benchmark = json.loads((REPORT / "benchmark.json").read_text())
+        reports = getattr(model, "report_directory", REPORT)
+        benchmark = json.loads((reports / "benchmark.json").read_text())
         models = benchmark["models"]
-        manifest = REPORT / "splits.csv.gz"
+        manifest = reports / "splits.csv.gz"
         split_id = sha256(manifest.read_bytes()).hexdigest() if manifest.is_file() else None
 
-        bert_file = REPORT / "bert.json"
+        default_family = benchmark.get("selected", next(iter(models)))
+        bert_file = reports / "bert.json"
         if bert_file.is_file():
             bert = json.loads(bert_file.read_text())
-            dataset = json.loads((REPORT / "dataset.json").read_text())
+            dataset = json.loads((reports / "dataset.json").read_text())
             if (
                 split_id
                 and bert.get("split_sha256") == split_id
                 and bert.get("source_sha256") == dataset["sha256"]
             ):
                 models[bert["name"]] = bert["result"]
+                if bert["name"].split(" · ", 1)[0] == getattr(model, "architecture", None):
+                    default_family = bert["name"]
 
-        family = request.args.get("family") or benchmark.get("selected", next(iter(models)))
+        family = request.args.get("family") or default_family
         if family not in models:
             abort(404)
 
         model_file = models[family].get("file", "bert")
-        operations_file = REPORT / f"operations-{Path(model_file).stem}.json"
+        operations_file = reports / f"operations-{Path(model_file).stem}.json"
         if not operations_file.is_file():
-            operations_file = REPORT / "operations.json"  # Earlier releases stored one run.
+            operations_file = reports / "operations.json"  # Earlier releases stored one run.
         operations = None
         if operations_file.is_file():
             saved = json.loads(operations_file.read_text())

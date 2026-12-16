@@ -1,5 +1,6 @@
 """Tests for ticket submission, corrections, explanations and evaluation."""
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -91,6 +92,46 @@ class Acceptance(unittest.TestCase):
         a,b,c=neighbours(["replace disk on host 75 today","replace disk on host 98 today","create purchase order"])
         self.assertEqual(a,b)
         self.assertNotEqual(a,c)
+
+
+@unittest.skipUnless(os.environ.get("DESK_TEST_RELEASE"), "requires published BERT weights")
+class ReleasedBertTests(unittest.TestCase):
+    def test_new_tickets_use_bert_with_existing_sqlite(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "tickets.sqlite"
+            old_model = FixedModel()
+            old_model.name = "Linear SVM"
+            old = create_app(path, old_model).test_client()
+            old.post("/new", data={"title": "Old ticket", "description": "Printer offline."})
+
+            client = create_app(path).test_client()
+            self.assertIn(b"Active model", client.get("/new").data)
+            self.assertIn(b"BERT", client.get("/new").data)
+            self.assertIn(b"Linear SVM", client.get("/tickets/1").data)
+            comparison = client.get("/evaluation")
+            self.assertIn(b"Per-category results", comparison.data)
+            self.assertIn(b"bert_uncased_L-2_H-128_A-2", comparison.data)
+            title = "Purchase request for a new monitor"
+            description = ("Please order a new 27-inch monitor for our office. My manager "
+                           "has approved the purchase. Could you send me a price quote?")
+            result = client.post("/new", data={"title": title, "description": description},
+                                 follow_redirects=True)
+            self.assertEqual(result.status_code, 200)
+            with connect(path) as db:
+                row = db.execute("""
+                    SELECT p.model, p.category, p.score_type, e.payload, e.error
+                    FROM prediction p JOIN explanation e ON e.prediction_id=p.id
+                    WHERE p.ticket_id=2
+                """).fetchone()
+            self.assertEqual(row["model"], "BERT")
+            self.assertEqual(row["score_type"], "probability")
+            self.assertIsNone(row["error"])
+            explanation = json.loads(row["payload"])
+            self.assertEqual(explanation["scoring"], "model probability")
+            self.assertTrue(explanation["terms"])
+            print("Published BERT / monitor ticket:", row["category"], flush=True)
+            with patch("desk.model.urlopen", side_effect=AssertionError("unnecessary download")):
+                self.assertIn(b"BERT", create_app(path).test_client().get("/tickets/2").data)
 
 
 class ExampleSVM:

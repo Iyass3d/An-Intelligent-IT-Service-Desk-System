@@ -8,3 +8,6 @@ matplotlib>=3.8,<4
 seaborn>=0.13,<0.14
 threadpoolctl>=3.5,<4
 lime==0.2.0.1
+torch>=2.6,<3
+transformers>=4.48,<5
+safetensors>=0.4.3

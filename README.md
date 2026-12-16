@@ -2,7 +2,7 @@
 
 [افتح دفتر المشروع في Google Colab](https://colab.research.google.com/github/Iyass3d/An-Intelligent-IT-Service-Desk-System/blob/student-friendly-service-desk/IT_Service_Desk.ipynb)
 
-**ملف الفريق هو [IT_Service_Desk.ipynb](IT_Service_Desk.ipynb).** افتحه واختر **Runtime → Run all**. يحتوي على كود البيانات وEDA والتدريب والتقييم وتفسير التذكرة. تُنزَّل البيانات والأوزان عند أول تشغيل. يمكن تشغيل نفس الملف في Jupyter باستخدام **Run All Cells**.
+**ملف الفريق هو [IT_Service_Desk.ipynb](IT_Service_Desk.ipynb).** افتحه واختر **Runtime → Run all**. يحتوي على كود البيانات وEDA والتدريب والتقييم وتفسير التذكرة. يستخدم الدفتر والداشبورد **Compact BERT** لتصنيف التذاكر الجديدة، وتشرح LIME قرار BERT. نعرض Linear SVM وNaive Bayes كنموذجين للمقارنة. تُنزَّل البيانات والأوزان عند أول تشغيل. يمكن تشغيل نفس الملف في Jupyter باستخدام **Run All Cells**.
 
 | القسم | ما الذي يظهر في الدفتر؟ |
 | --- | --- |

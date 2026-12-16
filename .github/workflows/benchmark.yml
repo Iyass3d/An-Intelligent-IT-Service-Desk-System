@@ -27,8 +27,10 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-      - name: Install the classical benchmark environment
-        run: python -m pip install -r requirements.txt
+      - name: Install project dependencies with CPU PyTorch
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
       - name: Test the ticket workflow
         run: python -m unittest desk.test_service_desk -v
       - name: Reproduce the classical benchmark
@@ -44,10 +46,6 @@ jobs:
           path: |
             artifacts/
             reports/
-      - name: Install transformer training dependencies
-        run: |
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r desk/requirements-bert.txt
       - name: Fine-tune pretrained compact BERT on all training tickets
         run: python -m desk.finetune data/all_tickets_processed_improved_v3.csv --checkpoint google/bert_uncased_L-2_H-128_A-2 --batch-size 48 --epochs 3
       - name: Verify the trained transformer in the dashboard
@@ -66,6 +64,8 @@ jobs:
           DESK_TRANSFORMER: artifacts/bert
         run: python -m desk.evaluate data/all_tickets_processed_improved_v3.csv
       - name: Run the student notebook with the trained models
+        env:
+          DESK_TRANSFORMER: artifacts/bert
         run: |
           python - <<'PYTHON'
           import json

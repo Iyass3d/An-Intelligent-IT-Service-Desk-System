@@ -15,9 +15,9 @@ from desk.data import normalized
 from desk.train import metrics
 
 
-def aligned(path):
+def aligned(path, reports=REPORT):
     """Match the source tickets to the split that was saved during baseline training."""
-    dataset = json.loads((REPORT / "dataset.json").read_text())
+    dataset = json.loads((reports / "dataset.json").read_text())
     if sha256(path.read_bytes()).hexdigest() != dataset["sha256"]:
         raise ValueError("The CSV checksum differs from the original split")
 
@@ -25,7 +25,7 @@ def aligned(path):
     tickets["id"] = tickets["Document"].map(
         lambda text: sha256(normalized(text).encode()).hexdigest()
     )
-    splits = pd.read_csv(REPORT / "splits.csv.gz")
+    splits = pd.read_csv(reports / "splits.csv.gz")
     tickets = splits.merge(tickets.drop_duplicates("id"), on="id", validate="one_to_one")
     if (
         len(tickets) != len(splits)

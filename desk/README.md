@@ -1,6 +1,6 @@
 # تشغيل واجهة الويب
 
-شغّل هذه الأوامر من **المجلد الرئيسي الذي يحتوي على `run.py`** باستخدام Python 3.11 أو 3.12. تستطيع تنزيل حزمة `student-service-desk` من [تشغيل ناجح للفرع](https://github.com/Iyass3d/An-Intelligent-IT-Service-Desk-System/actions/workflows/benchmark.yml?query=branch%3Astudent-friendly-service-desk) للحصول على النماذج المدرّبة. إذا بدأت من الكود فقط، يجهّز `run.py` النماذج التقليدية عند أول تشغيل.
+شغّل هذه الأوامر من **المجلد الرئيسي الذي يحتوي على `run.py`** باستخدام Python 3.11 أو 3.12. عند أول تشغيل ينزّل التطبيق نسخة Compact BERT المدرّبة على تذاكر المشروع وتقارير تقييمها. تُفحص بصمة الحزمة ثم تُحفظ محليًا في `artifacts/benchmark-2` للتشغيل التالي.
 
 ```sh
 python3 -m venv .venv
@@ -9,7 +9,7 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-على Windows استخدم `.venv\Scripts\activate`. افتح `http://127.0.0.1:5050` واضغط **New ticket**. تشرح صفحة تفاصيل التذكرة اختيار الفئة والتوجيه، وتتيح تغيير التعيين وتسجيل المراجع والسبب. يُحفظ السجل في `runtime/tickets.sqlite` افتراضيًا.
+على Windows استخدم `.venv\Scripts\activate`. افتح `http://127.0.0.1:5050` واضغط **New ticket**. يظهر **BERT** أسفل نموذج الإدخال وفي القرار الأصلي لكل تذكرة جديدة. تستخدم LIME احتمالات BERT لتفسير قراره. تشرح صفحة تفاصيل التذكرة اختيار الفئة والتوجيه، وتتيح تغيير التعيين وتسجيل المراجع والسبب. يُحفظ السجل في `runtime/tickets.sqlite` افتراضيًا.
 
 ## متابعة التذاكر على الماك في DB Browser for SQLite
 
@@ -41,11 +41,10 @@ python -m desk.evaluate data/all_tickets_processed_improved_v3.csv --model "Naiv
 python -m unittest desk.test_service_desk -v
 ```
 
-لتدريب DistilBERT أو تشغيله بعد التدريب استخدم:
+لإعادة تدريب Compact BERT محليًا وتشغيل الأوزان الناتجة بعد تجهيز تقسيم التدريب أعلاه:
 
 ```sh
-python -m pip install -r desk/requirements-bert.txt
-python -m desk.finetune data/all_tickets_processed_improved_v3.csv
+python -m desk.finetune data/all_tickets_processed_improved_v3.csv --checkpoint google/bert_uncased_L-2_H-128_A-2 --batch-size 48
 DESK_TRANSFORMER=artifacts/bert python -m desk.evaluate data/all_tickets_processed_improved_v3.csv
 DESK_TRANSFORMER=artifacts/bert python run.py
 ```

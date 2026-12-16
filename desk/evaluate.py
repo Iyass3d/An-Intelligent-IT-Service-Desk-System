@@ -51,28 +51,31 @@ def summarize(samples, column):
 
 
 def run(csv, family=None):
-    benchmark = json.loads((REPORT / "benchmark.json").read_text())
+    reports = REPORT
     model_file = None
     if family:
-        record = benchmark["models"][family]
+        baselines = json.loads((reports / "benchmark.json").read_text())["models"]
+        record = baselines[family]
         model = Classic(joblib.load(ART / record["file"]), family)
+        model_file = Path(record["file"]).stem
     else:
         model = active()
         family = model.name
+        reports = model.report_directory
         directory = os.environ.get("DESK_TRANSFORMER")
-        project_checkpoint = directory and Path(directory).resolve() == (ART / "bert").resolve()
-        if project_checkpoint and (REPORT / "bert.json").is_file():
+        project_checkpoint = not directory or Path(directory).resolve() == (ART / "bert").resolve()
+        if project_checkpoint and (reports / "bert.json").is_file():
             # The saved comparison uses a longer display name than the loaded network.
-            trained = json.loads((REPORT / "bert.json").read_text())
-            split_id = sha256((REPORT / "splits.csv.gz").read_bytes()).hexdigest()
+            trained = json.loads((reports / "bert.json").read_text())
+            split_id = sha256((reports / "splits.csv.gz").read_bytes()).hexdigest()
             if (
                 trained.get("split_sha256") == split_id
-                and trained["name"].split(" · ", 1)[0] == model.name
+                and trained["name"].split(" · ", 1)[0] == model.architecture
             ):
                 family = trained["name"]
                 model_file = "bert"
 
-    data = aligned(csv)
+    data = aligned(csv, reports)
     test = data[data["split"] == "test"].copy()
     predictions = []
     texts = test["Document"].tolist()
@@ -139,7 +142,7 @@ def run(csv, family=None):
     report = {
         "model": family,
         "method": "LIME text explainer",
-        "split_sha256": sha256((REPORT / "splits.csv.gz").read_bytes()).hexdigest(),
+        "split_sha256": sha256((reports / "splits.csv.gz").read_bytes()).hexdigest(),
         "sample_size": len(samples),
         "skipped": skipped,
         "rules_passed": sum(ROUTES[c] == team for c, team in EXPECTED_TEAMS.items()),
@@ -152,11 +155,9 @@ def run(csv, family=None):
         report["metrics"][key] = summarize(samples, key)
     payload = json.dumps(report, indent=2)
     # Retain the historical filename for scripts which read the most recent run.
-    (REPORT / "operations.json").write_text(payload)
-    if family in benchmark["models"]:
-        model_file = Path(benchmark["models"][family]["file"]).stem
+    (reports / "operations.json").write_text(payload)
     if model_file:
-        (REPORT / f"operations-{model_file}.json").write_text(payload)
+        (reports / f"operations-{model_file}.json").write_text(payload)
 
     figure, axes = plt.subplots(figsize=(10, 7))
     matrix = metrics(test["label"], test["prediction"])["confusion"]
@@ -168,7 +169,7 @@ def run(csv, family=None):
     )
     plt.xticks(rotation=35, ha="right")
     figure.tight_layout()
-    figure.savefig(REPORT / "confusion.png", dpi=140)
+    figure.savefig(reports / "confusion.png", dpi=140)
     plt.close(figure)
 
 
